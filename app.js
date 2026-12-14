@@ -109,9 +109,11 @@
       tol,
       manualRef: state.manualRef ? state.ref : null,
     });
-    els.methodUsed.textContent = method === 'simple'
-      ? 'Dipakai: Kontras (metode awal)'
-      : 'Dipakai: Latar mirip baju (deteksi garis tepi)';
+    els.methodUsed.textContent = {
+      simple: 'Dipakai: Kontras (metode awal)',
+      edge: 'Dipakai: Latar mirip baju (deteksi garis tepi)',
+      both: 'Dipakai: Kontras + pelengkap garis tepi',
+    }[method];
     const alpha = BGCore.buildAlpha(mask, W, H, Number(els.shrink.value), Number(els.feather.value));
     const out = actx.createImageData(W, H);
     BGCore.composite(state.srcData.data, alpha, hexToRgb(els.color.value), out.data);

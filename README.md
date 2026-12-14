@@ -21,7 +21,10 @@ Foto diproses sepenuhnya di browser dan tidak dikirim ke mana pun.
 ## Cara kerja
 
 Pilihan **Metode**:
-- **Otomatis** (bawaan): memakai metode Kontras. Jika hasilnya ikut memerahkan area badan (tengah bawah foto), situs otomatis beralih ke metode Latar mirip baju.
+- **Otomatis** (bawaan): memakai metode Kontras, lalu melengkapinya dengan metode garis tepi:
+  - Jika metode Kontras memerahkan area badan (tengah bawah foto), toleransinya diturunkan otomatis sampai area badan aman. Jika tetap tidak aman, situs memakai metode Latar mirip baju.
+  - Latar yang tidak terjangkau metode Kontras (misalnya pojok bawah yang lebih gelap) ikut dimerahkan, asalkan warnanya sewarna dengan latar.
+  - Bagian tebal yang warnanya jelas berbeda dari latar (rambut, wajah) dilindungi agar tidak ikut merah, walaupun toleransi dinaikkan.
 - **Kontras**: metode awal, isian warna dari keempat tepi foto. Terbaik bila orang terlihat jelas berbeda dari latar.
 - **Latar mirip baju**: untuk latar putih/abu-abu yang mirip baju atau kulit (langkah di bawah).
 

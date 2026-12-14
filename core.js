@@ -128,7 +128,70 @@
     return bg / all;
   }
 
-  const LEAK_LIMIT = 0.2;
+  // Where the colour-only fill says "backdrop" but the edge-aware fill says
+  // "person", decide who is right per region:
+  //   - colour close to the local backdrop (e.g. darker corners) → backdrop
+  //   - thin strips along outlines (halo) → backdrop (keep colour-only result)
+  //   - thick blobs with a colour unlike the backdrop (e.g. blond hair or a
+  //     face on yellow, even when the body touches the photo edge) → person
+  // Mutates `simple`, removing the protected blobs from the backdrop.
+  // far[i] = 1 where the pixel's colour is clearly unlike the backdrop model.
+  function protectBlobs(simple, edge, w, h, far) {
+    const n = w * h;
+    const D = new Float32Array(n);
+    for (let i = 0; i < n; i++) D[i] = simple[i] && !edge[i] ? 1 : 0;
+    const P = new Float32Array(n);
+    for (let i = 0; i < n; i++) P[i] = D[i] && far[i] ? 1 : 0;
+
+    // Smooth and threshold: thin halo strips along outlines fade below the
+    // threshold, while speckled blobs (a colour-only fill eats hair in noisy
+    // patches) merge into one solid region.
+    const R = 3;
+    const S = boxBlur(boxBlur(P, w, h, 2), w, h, 2);
+    const core = new Uint8Array(n);
+    for (let i = 0; i < n; i++) core[i] = S[i] > 0.6 ? 1 : 0;
+
+    const minSize = n * 0.002;
+    const seen = new Uint8Array(n);
+    const queue = new Int32Array(n);
+    const keep = new Uint8Array(n);
+    for (let s = 0; s < n; s++) {
+      if (!core[s] || seen[s]) continue;
+      let head = 0, tail = 0, border = false;
+      queue[tail++] = s; seen[s] = 1;
+      while (head < tail) {
+        const i = queue[head++];
+        const x = i % w, y = (i / w) | 0;
+
+        const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+        for (const j of nb) if (j >= 0 && core[j] && !seen[j]) { seen[j] = 1; queue[tail++] = j; }
+      }
+      if (!border && tail >= minSize) for (let k = 0; k < tail; k++) keep[queue[k]] = 1;
+    }
+    // grow the kept cores back by the erosion radius, staying inside D
+    const back = dilate(Float32Array.from(keep), w, h, R);
+    let changed = 0;
+    for (let i = 0; i < n; i++) if (back[i] && D[i]) { simple[i] = 0; changed++; }
+    return changed;
+  }
+
+  const LEAK_LIMIT = 0.03;
+  const FAR_CHROMA = 0.1;
+
+  // 1 where a pixel clearly is not backdrop-coloured: its chromaticity
+  // (chroma divided by brightness) differs from the backdrop's, or it is
+  // clearly brighter (a white shirt on grey). Chromaticity stays the same when
+  // the backdrop gets darker towards the corners or in a shadow.
+  function unlikeBackdrop(ycc, ref, n) {
+    const chroma = (y, cb, cr) => [(cb - 128) / (y + 24), (cr - 128) / (y + 24)];
+    const [rc1, rc2] = chroma(ref.y, ref.cb, ref.cr);
+    const far = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const [c1, c2] = chroma(ycc.Y[i], ycc.Cb[i], ycc.Cr[i]);
+      far[i] = Math.hypot(c1 - rc1, c2 - rc2) > FAR_CHROMA || ycc.Y[i] - ref.y > 30 ? 1 : 0;
+    }
+    return far;
+  }
   const EDGE_TOL_MAX = 45; // above this the edge-aware method starts eating white shirts
 
   // mode: 'auto' | 'simple' | 'edge'. manualRef: colour the user clicked, or null.
@@ -139,9 +202,40 @@
     const runEdge = () => floodBackground(ycc, w, h, manualRef, Math.min(tol, EDGE_TOL_MAX));
     if (mode === 'simple') return { mask: runSimple(), method: 'simple' };
     if (mode === 'edge') return { mask: runEdge(), method: 'edge' };
-    const simple = runSimple();
-    if (bodyLeak(simple, w, h) <= LEAK_LIMIT) return { mask: simple, method: 'simple' };
-    return { mask: runEdge(), method: 'edge' };
+    const edge = runEdge();
+    // If the colour-only fill leaks into the body at this tolerance, retry it
+    // with lower tolerances, so raising the slider never gives a worse result
+    // than a lower setting would.
+    const ref = manualRef || estimateBackground(rgba, w, h);
+    let simple = null;
+    for (let t = tol; t >= 10; t = Math.floor(t * 0.85)) {
+      const m = floodSimple(ycc, w, h, ref, t);
+      if (bodyLeak(m, w, h) <= LEAK_LIMIT) { simple = m; break; }
+    }
+    if (!simple) return { mask: edge, method: 'edge' };
+    // Only pixels whose colour is clearly unlike the local backdrop can be
+    // protected; this keeps leftover backdrop (similar colour, maybe darker)
+    // from joining a face or hair region into one big blob.
+    const n = w * h;
+    const far = unlikeBackdrop(ycc, ref, n);
+    protectBlobs(simple, edge, w, h, far);
+    // Add backdrop the edge-aware fill found (e.g. darker corners), but only
+    // where the colour matches the backdrop hue, so a body part it got wrong
+    // (e.g. a blouse touching the photo side) is never added.
+    for (let i = 0; i < n; i++) if (edge[i] && !far[i]) simple[i] = 1;
+    // Close the thin leftover ring along outlines (blend pixels between hair
+    // and backdrop) with a few grow passes, again only over backdrop hue.
+    for (let pass = 0; pass < 3; pass++) {
+      const add = [];
+      for (let i = 0; i < n; i++) {
+        if (simple[i] || far[i]) continue;
+        const x = i % w;
+        if ((x > 0 && simple[i - 1]) || (x < w - 1 && simple[i + 1]) ||
+            (i >= w && simple[i - w]) || (i < n - w && simple[i + w])) add.push(i);
+      }
+      for (const i of add) simple[i] = 1;
+    }
+    return { mask: simple, method: 'both' };
   }
 
   // ---- Method 2: edge-aware fill for backdrops that look like the person ----
@@ -204,7 +298,10 @@
     let idx = [];
     const topRows = Math.max(2, Math.round(h * 0.05));
     const sideCols = Math.max(2, Math.round(w * 0.05));
-    const sideRows = Math.round(h * 0.55);
+    // Full-height side strips: the backdrop often darkens towards the bottom
+    // corners, and a model fitted only on the upper half extrapolates badly
+    // there. Body pixels touching the sides are removed by the outlier pass.
+    const sideRows = h;
     for (let y = 0; y < topRows; y += 2) for (let x = 0; x < w; x += 2) idx.push(y * w + x);
     for (let y = topRows; y < sideRows; y += 2) {
       for (let x = 0; x < sideCols; x += 2) { idx.push(y * w + x); idx.push(y * w + w - 1 - x); }
@@ -249,7 +346,9 @@
         return Math.sqrt(s);
       });
       const sorted = Float32Array.from(res).sort();
-      const cut = Math.max(4, sorted[sorted.length >> 1] * 3);
+      // Lenient floor: real shading is not exactly quadratic, and rejecting it
+      // leaves too few samples. Person pixels are far further away than this.
+      const cut = Math.max(12, sorted[sorted.length >> 1] * 3);
       keep = idx.filter((_, k) => res[k] < cut);
       if (keep.length < 50) keep = idx;
     }
@@ -452,7 +551,7 @@
 
   const api = {
     TARGET_W, TARGET_H, TARGET_DPI,
-    toYCC, estimateBackground, refFromRgb, floodBackground, floodSimple, bodyLeak, segment,
+    toYCC, estimateBackground, refFromRgb, floodBackground, floodSimple, bodyLeak, protectBlobs, segment,
     buildAlpha, composite, setJpegDpi,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
