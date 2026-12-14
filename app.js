@@ -103,7 +103,9 @@
   function render() {
     if (!state.srcData) return;
     const tol = Number(els.tol.value);
-    const mask = BGCore.floodBackground(state.ycc, W, H, state.ref, tol);
+    // Auto mode fits a smooth backdrop model (handles vignetting); a manual pick
+    // restricts that model to backdrop samples near the clicked colour.
+    const mask = BGCore.floodBackground(state.ycc, W, H, state.manualRef ? state.ref : null, tol);
     const alpha = BGCore.buildAlpha(mask, W, H, Number(els.shrink.value), Number(els.feather.value));
     const out = actx.createImageData(W, H);
     BGCore.composite(state.srcData.data, alpha, hexToRgb(els.color.value), out.data);

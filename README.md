@@ -20,8 +20,8 @@ Foto diproses sepenuhnya di browser dan tidak dikirim ke mana pun.
 
 ## Cara kerja
 
-1. Warna latar diperkirakan dari median piksel tepi atas dan sisi foto.
-2. Flood fill dari tepi foto menandai piksel yang mirip warna latar (jarak warna YCbCr, kecerahan diberi bobot lebih rendah agar bayangan tetap terdeteksi). Warna serupa di dalam badan, misalnya baju putih, tidak ikut berubah karena tidak tersambung ke tepi.
+1. Model latar dibuat dari piksel tepi atas dan sisi foto: warna dasar plus gradasi/vignette (permukaan kuadratik per kanal YCbCr), sehingga latar abu-abu yang lebih gelap di pojok tetap dikenali.
+2. Flood fill dimulai dari tepi atas dan sisi (bukan bawah, karena badan menyentuh tepi bawah). Piksel hanya ditandai latar jika warnanya dekat dengan warna latar setempat dan bukan bagian dari garis tepi (peta tepi Sobel). Garis tepi inilah yang menghentikan isian di batas baju putih atau kulit cerah pada latar putih/abu-abu.
 3. Masker dikikis dan dihaluskan, lalu warna merah dicampurkan.
 
 Keterbatasan: metode ini mengandalkan latar polos yang kontras dengan subjek. Latar ramai, atau rambut/baju yang warnanya sama dengan latar, butuh penyesuaian manual (klik latar pada foto asli untuk memilih warna, atau ubah toleransi).
