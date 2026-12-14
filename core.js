@@ -63,6 +63,89 @@
     return refFromRgb(median(rs), median(gs), median(bs));
   }
 
+  // ---- Method 1 (original): colour-only flood fill from all four borders ----
+  // Best when the person clearly contrasts with the backdrop. Returns 1 = backdrop.
+  function floodSimple(ycc, w, h, ref, tol) {
+    const n = w * h;
+    const { Y, Cb, Cr } = ycc;
+    const mask = new Uint8Array(n);
+    const queue = new Int32Array(n);
+    let head = 0, tail = 0;
+
+    const strict = tol;          // close enough to the reference: always backdrop
+    const loose = tol * 2;       // further away: only if it blends in with its neighbour
+    const stepTol = tol * 0.35;
+
+    const distRef = (i) => {
+      const dy = (Y[i] - ref.y) * Y_WEIGHT;
+      const dcb = Cb[i] - ref.cb;
+      const dcr = Cr[i] - ref.cr;
+      return Math.sqrt(dy * dy + dcb * dcb + dcr * dcr);
+    };
+    const distPair = (i, j) => {
+      const dy = (Y[i] - Y[j]) * Y_WEIGHT;
+      const dcb = Cb[i] - Cb[j];
+      const dcr = Cr[i] - Cr[j];
+      return Math.sqrt(dy * dy + dcb * dcb + dcr * dcr);
+    };
+
+    const seed = (i) => {
+      if (!mask[i] && distRef(i) < strict) { mask[i] = 1; queue[tail++] = i; }
+    };
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+
+    const visit = (from, j) => {
+      if (mask[j]) return;
+      const d = distRef(j);
+      if (d < strict || (d < loose && distPair(from, j) < stepTol)) {
+        mask[j] = 1;
+        queue[tail++] = j;
+      }
+    };
+
+    while (head < tail) {
+      const i = queue[head++];
+      const x = i % w;
+      if (x > 0) visit(i, i - 1);
+      if (x < w - 1) visit(i, i + 1);
+      if (i >= w) visit(i, i - w);
+      if (i < n - w) visit(i, i + w);
+    }
+    return mask;
+  }
+
+  // Share of the "body zone" (bottom centre, where the shirt always is in a
+  // graduation portrait) that a mask marks as backdrop. A high value means the
+  // fill leaked into the person.
+  function bodyLeak(mask, w, h) {
+    const x0 = Math.round(w * 0.35), x1 = Math.round(w * 0.65);
+    const y0 = Math.round(h * 0.8);
+    let bg = 0, all = 0;
+    for (let y = y0; y < h; y++) {
+      for (let x = x0; x < x1; x++) { bg += mask[y * w + x]; all++; }
+    }
+    return bg / all;
+  }
+
+  const LEAK_LIMIT = 0.2;
+  const EDGE_TOL_MAX = 45; // above this the edge-aware method starts eating white shirts
+
+  // mode: 'auto' | 'simple' | 'edge'. manualRef: colour the user clicked, or null.
+  // Returns { mask, method } where method is the one actually used.
+  function segment(rgba, ycc, w, h, opts) {
+    const { mode = 'auto', tol = 28, manualRef = null } = opts || {};
+    const runSimple = () => floodSimple(ycc, w, h, manualRef || estimateBackground(rgba, w, h), tol);
+    const runEdge = () => floodBackground(ycc, w, h, manualRef, Math.min(tol, EDGE_TOL_MAX));
+    if (mode === 'simple') return { mask: runSimple(), method: 'simple' };
+    if (mode === 'edge') return { mask: runEdge(), method: 'edge' };
+    const simple = runSimple();
+    if (bodyLeak(simple, w, h) <= LEAK_LIMIT) return { mask: simple, method: 'simple' };
+    return { mask: runEdge(), method: 'edge' };
+  }
+
+  // ---- Method 2: edge-aware fill for backdrops that look like the person ----
+
   // Colour gradient magnitude (Sobel) of a lightly smoothed image, taken as the
   // max over a 3x3 window so thin outlines have no 1px gaps for the fill to leak through.
   function edgeMap(ycc, w, h) {
@@ -369,7 +452,7 @@
 
   const api = {
     TARGET_W, TARGET_H, TARGET_DPI,
-    toYCC, estimateBackground, refFromRgb, floodBackground,
+    toYCC, estimateBackground, refFromRgb, floodBackground, floodSimple, bodyLeak, segment,
     buildAlpha, composite, setJpegDpi,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

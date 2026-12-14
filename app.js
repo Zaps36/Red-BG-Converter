@@ -11,6 +11,7 @@
     zoom: $('zoom'), posX: $('posX'), posY: $('posY'),
     download: $('download'), info: $('info'),
     presetBright: $('presetBright'), presetDark: $('presetDark'),
+    method: $('method'), methodUsed: $('methodUsed'),
   };
   const bctx = els.before.getContext('2d', { willReadFrequently: true });
   const actx = els.after.getContext('2d');
@@ -103,9 +104,14 @@
   function render() {
     if (!state.srcData) return;
     const tol = Number(els.tol.value);
-    // Auto mode fits a smooth backdrop model (handles vignetting); a manual pick
-    // restricts that model to backdrop samples near the clicked colour.
-    const mask = BGCore.floodBackground(state.ycc, W, H, state.manualRef ? state.ref : null, tol);
+    const { mask, method } = BGCore.segment(state.srcData.data, state.ycc, W, H, {
+      mode: els.method.value,
+      tol,
+      manualRef: state.manualRef ? state.ref : null,
+    });
+    els.methodUsed.textContent = method === 'simple'
+      ? 'Dipakai: Kontras (metode awal)'
+      : 'Dipakai: Latar mirip baju (deteksi garis tepi)';
     const alpha = BGCore.buildAlpha(mask, W, H, Number(els.shrink.value), Number(els.feather.value));
     const out = actx.createImageData(W, H);
     BGCore.composite(state.srcData.data, alpha, hexToRgb(els.color.value), out.data);
@@ -142,6 +148,7 @@
     els[id].addEventListener('input', () => { syncOutputs(); scheduleCrop(); });
   }
   els.color.addEventListener('input', scheduleRender);
+  els.method.addEventListener('change', scheduleRender);
   els.presetBright.addEventListener('click', () => { els.color.value = '#ff0000'; scheduleRender(); });
   els.presetDark.addEventListener('click', () => { els.color.value = '#b00000'; scheduleRender(); });
 

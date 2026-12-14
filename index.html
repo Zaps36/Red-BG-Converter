@@ -28,6 +28,7 @@
     .ctl label { display: flex; justify-content: space-between; font-size: .92rem; margin-bottom: 2px; }
     .ctl output { color: var(--muted); font-variant-numeric: tabular-nums; }
     .ctl input[type=range] { width: 100%; accent-color: var(--red); }
+    .ctl select { width: 100%; font: inherit; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
     .ctl input[type=color] { width: 56px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
     .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .swatch { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; vertical-align: middle; }
@@ -86,8 +87,17 @@
             <div class="row"><span class="swatch" id="detected"></span><button type="button" class="ghost" id="autoBg">Deteksi otomatis</button></div>
           </div>
           <div class="ctl">
+            <label for="method">Metode</label>
+            <select id="method">
+              <option value="auto" selected>Otomatis</option>
+              <option value="simple">Kontras (orang beda jelas dari latar)</option>
+              <option value="edge">Latar mirip baju (putih/abu-abu)</option>
+            </select>
+            <div class="hint" id="methodUsed" style="margin-top:4px"></div>
+          </div>
+          <div class="ctl">
             <label for="tol">Toleransi warna latar <output id="tolOut"></output></label>
-            <input type="range" id="tol" min="8" max="45" value="28">
+            <input type="range" id="tol" min="5" max="80" value="28">
           </div>
           <div class="ctl">
             <label for="shrink">Kikis tepi (hilangkan sisa warna lama) <output id="shrinkOut"></output></label>

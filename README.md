@@ -20,6 +20,13 @@ Foto diproses sepenuhnya di browser dan tidak dikirim ke mana pun.
 
 ## Cara kerja
 
+Pilihan **Metode**:
+- **Otomatis** (bawaan): memakai metode Kontras. Jika hasilnya ikut memerahkan area badan (tengah bawah foto), situs otomatis beralih ke metode Latar mirip baju.
+- **Kontras**: metode awal, isian warna dari keempat tepi foto. Terbaik bila orang terlihat jelas berbeda dari latar.
+- **Latar mirip baju**: untuk latar putih/abu-abu yang mirip baju atau kulit (langkah di bawah).
+
+Metode Latar mirip baju:
+
 1. Model latar dibuat dari piksel tepi atas dan sisi foto: warna dasar plus gradasi/vignette (permukaan kuadratik per kanal YCbCr), sehingga latar abu-abu yang lebih gelap di pojok tetap dikenali.
 2. Flood fill dimulai dari tepi atas dan sisi (bukan bawah, karena badan menyentuh tepi bawah). Piksel hanya ditandai latar jika warnanya dekat dengan warna latar setempat dan bukan bagian dari garis tepi (peta tepi Sobel). Garis tepi inilah yang menghentikan isian di batas baju putih atau kulit cerah pada latar putih/abu-abu.
 3. Masker dikikis dan dihaluskan, lalu warna merah dicampurkan.
