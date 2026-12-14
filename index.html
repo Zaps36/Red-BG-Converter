@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Konverter Latar Merah Foto Wisuda</title>
+  <style>
+    :root { --red: #c8102e; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2e6; --bg: #f6f6f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+    header { padding: 28px 20px 8px; text-align: center; }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    header p { margin: 0 auto; max-width: 640px; color: var(--muted); }
+    main { max-width: 980px; margin: 0 auto; padding: 16px 20px 48px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-top: 16px; }
+    .drop { display: block; border: 2px dashed #c4c4cc; border-radius: 12px; padding: 36px 16px; text-align: center; cursor: pointer; background: #fff; }
+    .drop.over, .drop:focus-within { border-color: var(--red); background: #fff5f6; }
+    .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .drop strong { color: var(--red); }
+    .drop small { display: block; margin-top: 6px; color: var(--muted); }
+    #workspace[hidden] { display: none; }
+    .previews { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    figure { margin: 0; text-align: center; }
+    figcaption { margin-top: 6px; font-size: .9rem; color: var(--muted); }
+    canvas { width: 100%; max-width: 354px; height: auto; aspect-ratio: 472 / 709; border: 1px solid var(--line); border-radius: 6px; background: #ddd; }
+    #before { cursor: crosshair; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 24px; }
+    .ctl label { display: flex; justify-content: space-between; font-size: .92rem; margin-bottom: 2px; }
+    .ctl output { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .ctl input[type=range] { width: 100%; accent-color: var(--red); }
+    .ctl input[type=color] { width: 56px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .swatch { width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--line); display: inline-block; vertical-align: middle; }
+    .hint { font-size: .88rem; color: var(--muted); margin: 10px 0 0; }
+    button { font: inherit; border: 0; border-radius: 8px; padding: 11px 20px; cursor: pointer; }
+    .primary { background: var(--red); color: #fff; font-weight: 600; }
+    .primary:disabled { opacity: .5; cursor: default; }
+    .ghost { background: #fff; border: 1px solid var(--line); }
+    #info { color: var(--muted); font-size: .9rem; }
+    .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+    #error { color: #b00020; margin-top: 12px; }
+    footer { text-align: center; color: var(--muted); font-size: .85rem; padding-bottom: 28px; }
+    @media (max-width: 560px) { .previews { gap: 8px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Konverter Latar Merah Foto Wisuda</h1>
+    <p>Ubah latar foto menjadi merah, ukuran 472 × 709 px, 150 DPI, format JPG. Semua diproses di browser Anda; foto tidak diunggah ke server mana pun.</p>
+  </header>
+
+  <main>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+      <strong>Pilih foto</strong> atau seret ke sini
+      <small>Paling baik untuk foto dengan latar polos (biru, putih, abu-abu, dll.)</small>
+    </label>
+    <div id="error" role="alert" hidden></div>
+
+    <div id="workspace" hidden>
+      <div class="card">
+        <div class="previews">
+          <figure>
+            <canvas id="before" width="472" height="709" aria-label="Foto asli"></canvas>
+            <figcaption>Asli. Klik latar untuk memilih warna latar secara manual.</figcaption>
+          </figure>
+          <figure>
+            <canvas id="after" width="472" height="709" aria-label="Hasil"></canvas>
+            <figcaption>Hasil</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="controls">
+          <div class="ctl">
+            <label for="color">Warna latar baru</label>
+            <div class="row">
+              <input type="color" id="color" value="#ff0000">
+              <button type="button" class="ghost" id="presetBright">Merah terang</button>
+              <button type="button" class="ghost" id="presetDark">Merah tua</button>
+            </div>
+          </div>
+          <div class="ctl">
+            <label>Warna latar terdeteksi</label>
+            <div class="row"><span class="swatch" id="detected"></span><button type="button" class="ghost" id="autoBg">Deteksi otomatis</button></div>
+          </div>
+          <div class="ctl">
+            <label for="tol">Toleransi warna latar <output id="tolOut"></output></label>
+            <input type="range" id="tol" min="5" max="80" value="28">
+          </div>
+          <div class="ctl">
+            <label for="shrink">Kikis tepi (hilangkan sisa warna lama) <output id="shrinkOut"></output></label>
+            <input type="range" id="shrink" min="0" max="4" value="1">
+          </div>
+          <div class="ctl">
+            <label for="feather">Haluskan tepi <output id="featherOut"></output></label>
+            <input type="range" id="feather" min="0" max="5" value="1">
+          </div>
+          <div class="ctl">
+            <label for="zoom">Zoom <output id="zoomOut"></output></label>
+            <input type="range" id="zoom" min="100" max="250" value="100">
+          </div>
+          <div class="ctl">
+            <label for="posX">Geser horizontal <output id="posXOut"></output></label>
+            <input type="range" id="posX" min="0" max="100" value="50">
+          </div>
+          <div class="ctl">
+            <label for="posY">Geser vertikal <output id="posYOut"></output></label>
+            <input type="range" id="posY" min="0" max="100" value="50">
+          </div>
+        </div>
+        <p class="hint">Jika bagian latar belum berubah, naikkan toleransi. Jika baju atau rambut ikut berubah, turunkan toleransi atau pilih warna latar manual dengan mengeklik foto asli.</p>
+        <div class="actions">
+          <button type="button" class="primary" id="download" disabled>Unduh JPG (472 × 709, 150 DPI)</button>
+          <span id="info"></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>Foto diproses lokal di perangkat Anda.</footer>
+
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
